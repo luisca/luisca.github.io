@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RunPulse — Running Cadence Metronome</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0b0f17;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 8px;
+      border-radius: 9999px;
+      background: #1e293b;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: #10b981;
+      border: 3px solid #0b0f17;
+      margin-top: -8px;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:active {
+      transform: scale(1.12);
+    }
+    .beat-ring {
+      transition: transform 0.08s ease-out, box-shadow 0.08s ease-out, border-color 0.08s ease-out;
+    }
+    .beat-ring.active-beat {
+      transform: scale(1.035);
+      border-color: #34d399;
+      box-shadow: 0 0 36px rgba(16, 185, 129, 0.45);
+    }
+    .beat-ring.accent-beat {
+      transform: scale(1.055);
+      border-color: #38bdf8;
+      box-shadow: 0 0 42px rgba(56, 189, 248, 0.55);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6">
+  <main class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5">
+    <!-- Header -->
+    <header class="flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-bold tracking-tight text-white leading-tight">RunPulse</h1>
+          <p class="text-xs text-slate-400">Running Cadence Metronome</p>
+        </div>
+      </div>
+      <button id="wakeLockBtn" type="button" class="px-3 py-1.5 rounded-full text-xs font-medium border border-slate-700 bg-slate-800/80 text-slate-300 hover:bg-slate-800 transition flex items-center gap-1.5" title="Keep screen awake while running">
+        <span id="wakeDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="wakeLabel">Wake Lock Off</span>
+      </button>
+    </header>
+
+    <!-- Cadence Dial / Beat Indicator -->
+    <section id="beatRing" class="beat-ring rounded-2xl bg-slate-950/80 border-2 border-slate-800 p-5 text-center space-y-3">
+      <div class="flex items-center justify-between text-xs text-slate-400 font-medium uppercase tracking-wider">
+        <span id="profileBadge">Tempo Run</span>
+        <span id="statusText" class="text-slate-400">Ready</span>
+      </div>
+
+      <div class="flex items-baseline justify-center gap-2">
+        <span id="bpmDisplay" class="text-6xl font-extrabold tracking-tight text-white tabular-nums">175</span>
+        <span class="text-sm font-semibold text-emerald-400 uppercase tracking-wider">SPM</span>
+      </div>
+
+      <!-- Fine Step Controls -->
+      <div class="flex items-center justify-center gap-2 pt-1">
+        <button type="button" data-step="-5" class="step-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-semibold transition">-5</button>
+        <button type="button" data-step="-1" class="step-btn px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-sm font-bold transition">-1</button>
+        <button id="tapBtn" type="button" class="px-4 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 active:scale-95 border border-slate-700 text-emerald-300 text-xs font-semibold transition">Tap Tempo</button>
+        <button type="button" data-step="1" class="step-btn px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-sm font-bold transition">+1</button>
+        <button type="button" data-step="5" class="step-btn px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 text-xs font-semibold transition">+5</button>
+      </div>
+
+      <!-- Slider -->
+      <div class="pt-2">
+        <input id="bpmSlider" type="range" min="120" max="220" step="1" value="175" class="w-full" aria-label="Target cadence in steps per minute" />
+        <div class="flex justify-between text-[11px] text-slate-500 mt-1 tabular-nums">
+          <span>120</span>
+          <span>150</span>
+          <span>180</span>
+          <span>220</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Run Profile Presets -->
+    <section class="space-y-2">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Run Profiles</span>
+        <span class="text-xs text-slate-500">Quick presets</span>
+      </div>
+      <div class="grid grid-cols-4 gap-2">
+        <button type="button" data-bpm="165" data-name="Easy Run" class="preset-btn py-2 px-1.5 rounded-xl border border-slate-800 bg-slate-800/60 hover:bg-slate-800 text-center transition">
+          <div class="text-xs font-bold text-white">165</div>
+          <div class="text-[11px] text-slate-400">Easy</div>
+        </button>
+        <button type="button" data-bpm="175" data-name="Tempo Run" class="preset-btn py-2 px-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-center transition">
+          <div class="text-xs font-bold text-emerald-300">175</div>
+          <div class="text-[11px] text-emerald-200/80">Tempo</div>
+        </button>
+        <button type="button" data-bpm="182" data-name="5K Race" class="preset-btn py-2 px-1.5 rounded-xl border border-slate-800 bg-slate-800/60 hover:bg-slate-800 text-center transition">
+          <div class="text-xs font-bold text-white">182</div>
+          <div class="text-[11px] text-slate-400">5K Race</div>
+        </button>
+        <button type="button" data-bpm="190" data-name="Form Drills" class="preset-btn py-2 px-1.5 rounded-xl border border-slate-800 bg-slate-800/60 hover:bg-slate-800 text-center transition">
+          <div class="text-xs font-bold text-white">190</div>
+          <div class="text-[11px] text-slate-400">Drills</div>
+        </button>
+      </div>
+    </section>
+
+    <!-- Signal Controls (Vibrate & Audio) -->
+    <section class="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3.5">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-sm font-semibold text-white">Phone Vibration</div>
+          <div id="vibrateSupportNote" class="text-xs text-slate-400">Pulse on every step</div>
+        </div>
+        <button id="vibrateToggle" type="button" role="switch" aria-checked="true" class="w-12 h-7 rounded-full bg-emerald-500 p-1 transition flex items-center justify-end">
+          <span class="w-5 h-5 rounded-full bg-white shadow"></span>
+        </button>
+      </div>
+
+      <div id="vibrateStrengthRow" class="flex items-center justify-between gap-2 pt-0.5">
+        <span class="text-xs text-slate-400">Pulse length</span>
+        <div class="flex gap-1.5">
+          <button type="button" data-ms="25" class="vib-ms-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Short</button>
+          <button type="button" data-ms="55" class="vib-ms-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">Med</button>
+          <button type="button" data-ms="85" class="vib-ms-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Strong</button>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-800/80 pt-3 flex items-center justify-between">
+        <div>
+          <div class="text-sm font-semibold text-white">Audio Click</div>
+          <div class="text-xs text-slate-400">Mixes under podcasts &amp; music</div>
+        </div>
+        <button id="audioToggle" type="button" role="switch" aria-checked="true" class="w-12 h-7 rounded-full bg-emerald-500 p-1 transition flex items-center justify-end">
+          <span class="w-5 h-5 rounded-full bg-white shadow"></span>
+        </button>
+      </div>
+
+      <div id="audioOptionsRow" class="space-y-2.5 pt-0.5">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-xs text-slate-300">Click Mix <span id="volumeLabel" class="text-emerald-400 font-semibold tabular-nums ml-1">45%</span></span>
+          <div class="flex items-center gap-2 flex-1 max-w-[180px]">
+            <input id="volumeSlider" type="range" min="0.05" max="1" step="0.01" value="0.45" class="w-full" aria-label="Click mix level relative to media volume" />
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="accentCheck" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500" />
+            <span>Accent 2nd step</span>
+          </label>
+          <div class="flex gap-1">
+            <button type="button" data-tone="low" class="tone-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Low</button>
+            <button type="button" data-tone="mid" class="tone-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition">Mid</button>
+            <button type="button" data-tone="high" class="tone-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition">Crisp</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Run Stats + Start/Stop -->
+    <section class="space-y-3">
+      <div class="grid grid-cols-2 gap-3 text-center">
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl py-2.5 px-3">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Elapsed</div>
+          <div id="elapsedDisplay" class="text-lg font-bold text-white tabular-nums">00:00</div>
+        </div>
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl py-2.5 px-3">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Steps</div>
+          <div id="stepsDisplay" class="text-lg font-bold text-white tabular-nums">0</div>
+        </div>
+      </div>
+
+      <div class="flex gap-2.5">
+        <button id="startStopBtn" type="button" class="flex-1 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-bold text-base shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2">
+          <svg id="playIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+          <span id="startStopText">Start Cadence</span>
+        </button>
+        <button id="resetStatsBtn" type="button" class="px-4 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-slate-300 font-semibold text-sm transition" title="Reset timer and step count">
+          Reset
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'runpulse_cadence_prefs_v1';
+      const MIN_BPM = 120;
+      const MAX_BPM = 220;
+
+      const state = {
+        bpm: 175,
+        profileName: 'Tempo Run',
+        isRunning: false,
+        vibrateEnabled: true,
+        vibrateMs: 55,
+        audioEnabled: true,
+        accentEveryTwo: true,
+        volume: 0.45,
+        tone: 'mid',
+        beatCount: 0,
+        elapsedSeconds: 0,
+        wakeLockActive: false
+      };
+
+      const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+
+      let audioCtx = null;
+      let schedulerTimer = null;
+      let elapsedTimer = null;
+      let nextBeatTime = 0;
+      let scheduledBeatIndex = 0;
+      let wakeLockSentinel = null;
+      let tapTimes = [];
+
+      // DOM elements
+      const bpmDisplay = document.getElementById('bpmDisplay');
+      const bpmSlider = document.getElementById('bpmSlider');
+      const profileBadge = document.getElementById('profileBadge');
+      const statusText = document.getElementById('statusText');
+      const beatRing = document.getElementById('beatRing');
+      const startStopBtn = document.getElementById('startStopBtn');
+      const startStopText = document.getElementById('startStopText');
+      const playIcon = document.getElementById('playIcon');
+      const resetStatsBtn = document.getElementById('resetStatsBtn');
+      const elapsedDisplay = document.getElementById('elapsedDisplay');
+      const stepsDisplay = document.getElementById('stepsDisplay');
+      const vibrateToggle = document.getElementById('vibrateToggle');
+      const vibrateSupportNote = document.getElementById('vibrateSupportNote');
+      const vibrateStrengthRow = document.getElementById('vibrateStrengthRow');
+      const audioToggle = document.getElementById('audioToggle');
+      const audioOptionsRow = document.getElementById('audioOptionsRow');
+      const accentCheck = document.getElementById('accentCheck');
+      const volumeSlider = document.getElementById('volumeSlider');
+      const volumeLabel = document.getElementById('volumeLabel');
+      const tapBtn = document.getElementById('tapBtn');
+      const wakeLockBtn = document.getElementById('wakeLockBtn');
+      const wakeDot = document.getElementById('wakeDot');
+      const wakeLabel = document.getElementById('wakeLabel');
+
+      function loadPrefs() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (typeof saved.bpm === 'number' && saved.bpm >= MIN_BPM && saved.bpm <= MAX_BPM) {
+            state.bpm = Math.round(saved.bpm);
+          }
+          if (typeof saved.profileName === 'string') state.profileName = saved.profileName;
+          if (typeof saved.vibrateEnabled === 'boolean') state.vibrateEnabled = saved.vibrateEnabled;
+          if (typeof saved.vibrateMs === 'number') state.vibrateMs = saved.vibrateMs;
+          if (typeof saved.audioEnabled === 'boolean') state.audioEnabled = saved.audioEnabled;
+          if (typeof saved.accentEveryTwo === 'boolean') state.accentEveryTwo = saved.accentEveryTwo;
+          if (typeof saved.volume === 'number') state.volume = saved.volume;
+          if (saved.tone === 'low' || saved.tone === 'mid' || saved.tone === 'high') state.tone = saved.tone;
+        } catch (e) {
+          // Ignore storage errors in restricted environments
+        }
+      }
+
+      function savePrefs() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            bpm: state.bpm,
+            profileName: state.profileName,
+            vibrateEnabled: state.vibrateEnabled,
+            vibrateMs: state.vibrateMs,
+            audioEnabled: state.audioEnabled,
+            accentEveryTwo: state.accentEveryTwo,
+            volume: state.volume,
+            tone: state.tone
+          }));
+        } catch (e) {
+          // Ignore storage errors
+        }
+      }
+
+      function formatTime(totalSeconds) {
+        const mins = Math.floor(totalSeconds / 60);
+        const secs = totalSeconds % 60;
+        return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+      }
+
+      function updateSwitchUI(btn, enabled) {
+        btn.setAttribute('aria-checked', enabled ? 'true' : 'false');
+        if (enabled) {
+          btn.className = 'w-12 h-7 rounded-full bg-emerald-500 p-1 transition flex items-center justify-end';
+        } else {
+          btn.className = 'w-12 h-7 rounded-full bg-slate-700 p-1 transition flex items-center justify-start';
+        }
+      }
+
+      function renderUI() {
+        bpmDisplay.textContent = String(state.bpm);
+        bpmSlider.value = String(state.bpm);
+        profileBadge.textContent = state.profileName;
+        elapsedDisplay.textContent = formatTime(state.elapsedSeconds);
+        stepsDisplay.textContent = String(state.beatCount);
+
+        updateSwitchUI(vibrateToggle, state.vibrateEnabled);
+        updateSwitchUI(audioToggle, state.audioEnabled);
+
+        vibrateStrengthRow.style.opacity = state.vibrateEnabled ? '1' : '0.4';
+        audioOptionsRow.style.opacity = state.audioEnabled ? '1' : '0.4';
+
+        accentCheck.checked = state.accentEveryTwo;
+        volumeSlider.value = String(state.volume);
+        volumeLabel.textContent = Math.round(state.volume * 100) + '%';
+
+        document.querySelectorAll('.tone-btn').forEach(function (btn) {
+          const t = btn.getAttribute('data-tone');
+          if (t === state.tone) {
+            btn.className = 'tone-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition';
+          } else {
+            btn.className = 'tone-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+          }
+        });
+
+        if (!canVibrate) {
+          vibrateSupportNote.textContent = 'Not supported in this browser (use Android Chrome)';
+          vibrateSupportNote.className = 'text-xs text-amber-400/90';
+        } else {
+          vibrateSupportNote.textContent = 'Pulse on every step';
+          vibrateSupportNote.className = 'text-xs text-slate-400';
+        }
+
+        document.querySelectorAll('.preset-btn').forEach(function (btn) {
+          const presetBpm = Number(btn.getAttribute('data-bpm'));
+          const isMatch = presetBpm === state.bpm;
+          if (isMatch) {
+            btn.className = 'preset-btn py-2 px-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-center transition';
+            btn.children[0].className = 'text-xs font-bold text-emerald-300';
+            btn.children[1].className = 'text-[11px] text-emerald-200/80';
+          } else {
+            btn.className = 'preset-btn py-2 px-1.5 rounded-xl border border-slate-800 bg-slate-800/60 hover:bg-slate-800 text-center transition';
+            btn.children[0].className = 'text-xs font-bold text-white';
+            btn.children[1].className = 'text-[11px] text-slate-400';
+          }
+        });
+
+        document.querySelectorAll('.vib-ms-btn').forEach(function (btn) {
+          const ms = Number(btn.getAttribute('data-ms'));
+          if (ms === state.vibrateMs) {
+            btn.className = 'vib-ms-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 transition';
+          } else {
+            btn.className = 'vib-ms-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+          }
+        });
+
+        if (state.isRunning) {
+          statusText.textContent = 'Running';
+          statusText.className = 'text-emerald-400';
+          startStopBtn.className = 'flex-1 py-3.5 rounded-2xl bg-rose-500 hover:bg-rose-400 active:scale-[0.99] text-white font-bold text-base shadow-lg shadow-rose-500/20 transition flex items-center justify-center gap-2';
+          startStopText.textContent = 'Stop Cadence';
+          playIcon.innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2" />';
+        } else {
+          statusText.textContent = 'Ready';
+          statusText.className = 'text-slate-400';
+          startStopBtn.className = 'flex-1 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-bold text-base shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2';
+          startStopText.textContent = 'Start Cadence';
+          playIcon.innerHTML = '<path d="M8 5v14l11-7z" />';
+        }
+
+        if (state.wakeLockActive) {
+          wakeDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          wakeLabel.textContent = 'Screen Awake';
+        } else {
+          wakeDot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          wakeLabel.textContent = 'Wake Lock Off';
+        }
+      }
+
+      function setBpm(newBpm, profileName) {
+        const clamped = Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(newBpm)));
+        state.bpm = clamped;
+        if (profileName) {
+          state.profileName = profileName;
+        } else {
+          const matchingPreset = document.querySelector('.preset-btn[data-bpm="' + clamped + '"]');
+          state.profileName = matchingPreset ? matchingPreset.getAttribute('data-name') : 'Custom Cadence';
+        }
+        savePrefs();
+        renderUI();
+      }
+
+      function ensureAudioContext() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtx = new AudioContextClass();
+          }
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function scheduleAudioClick(time, isAccent) {
+        if (!state.audioEnabled || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        const toneMap = {
+          low: { base: 520, accent: 760, end: 240 },
+          mid: { base: 780, accent: 1100, end: 340 },
+          high: { base: 1250, accent: 1700, end: 580 }
+        };
+        const freqs = toneMap[state.tone] || toneMap.mid;
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isAccent ? freqs.accent : freqs.base, time);
+        osc.frequency.exponentialRampToValueAtTime(freqs.end, time + 0.035);
+
+        // Perceptual curve gives fine control at low mix levels under podcasts
+        const scaledVol = Math.pow(state.volume, 1.8);
+        const peak = Math.max(0.005, scaledVol * (isAccent ? 0.95 : 0.62));
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(peak, time + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(time);
+        osc.stop(time + 0.05);
+      }
+
+      function triggerVisualAndHaptic(isAccent) {
+        if (state.vibrateEnabled && canVibrate) {
+          try {
+            const duration = isAccent ? Math.min(110, state.vibrateMs + 15) : state.vibrateMs;
+            navigator.vibrate(duration);
+          } catch (e) {
+            // Ignore vibration errors
+          }
+        }
+
+        beatRing.classList.remove('active-beat', 'accent-beat');
+        void beatRing.offsetWidth;
+        beatRing.classList.add(isAccent ? 'accent-beat' : 'active-beat');
+        setTimeout(function () {
+          beatRing.classList.remove('active-beat', 'accent-beat');
+        }, 95);
+
+        state.beatCount += 1;
+        stepsDisplay.textContent = String(state.beatCount);
+      }
+
+      function schedulerLoop() {
+        if (!state.isRunning) return;
+        const now = audioCtx ? audioCtx.currentTime : performance.now() / 1000;
+        const secondsPerBeat = 60.0 / state.bpm;
+        const lookahead = 0.08;
+
+        while (nextBeatTime < now + lookahead) {
+          const isAccent = state.accentEveryTwo && (scheduledBeatIndex % 2 === 0);
+          scheduledBeatIndex += 1;
+          if (audioCtx) {
+            scheduleAudioClick(nextBeatTime, isAccent);
+          }
+          const delayMs = Math.max(0, (nextBeatTime - now) * 1000);
+          setTimeout(function (accentFlag) {
+            if (state.isRunning) {
+              triggerVisualAndHaptic(accentFlag);
+            }
+          }, delayMs, isAccent);
+
+          nextBeatTime += secondsPerBeat;
+        }
+      }
+
+      function startMetronome() {
+        if (state.isRunning) return;
+        ensureAudioContext();
+        state.isRunning = true;
+
+        if (schedulerTimer) clearInterval(schedulerTimer);
+        if (elapsedTimer) clearInterval(elapsedTimer);
+
+        scheduledBeatIndex = 0;
+        nextBeatTime = audioCtx ? audioCtx.currentTime + 0.03 : performance.now() / 1000 + 0.03;
+        schedulerTimer = setInterval(schedulerLoop, 20);
+        elapsedTimer = setInterval(function () {
+          if (state.isRunning) {
+            state.elapsedSeconds += 1;
+            elapsedDisplay.textContent = formatTime(state.elapsedSeconds);
+          }
+        }, 1000);
+
+        renderUI();
+      }
+
+      function stopMetronome() {
+        state.isRunning = false;
+        if (schedulerTimer) {
+          clearInterval(schedulerTimer);
+          schedulerTimer = null;
+        }
+        if (elapsedTimer) {
+          clearInterval(elapsedTimer);
+          elapsedTimer = null;
+        }
+        if (canVibrate) {
+          try { navigator.vibrate(0); } catch (e) {}
+        }
+        beatRing.classList.remove('active-beat', 'accent-beat');
+        renderUI();
+      }
+
+      async function toggleWakeLock() {
+        if (!('wakeLock' in navigator)) {
+          wakeLabel.textContent = 'Unsupported';
+          setTimeout(renderUI, 1600);
+          return;
+        }
+        if (state.wakeLockActive && wakeLockSentinel) {
+          try {
+            await wakeLockSentinel.release();
+          } catch (e) {}
+          wakeLockSentinel = null;
+          state.wakeLockActive = false;
+          renderUI();
+          return;
+        }
+        try {
+          wakeLockSentinel = await navigator.wakeLock.request('screen');
+          state.wakeLockActive = true;
+          wakeLockSentinel.addEventListener('release', function () {
+            state.wakeLockActive = false;
+            renderUI();
+          });
+        } catch (e) {
+          state.wakeLockActive = false;
+        }
+        renderUI();
+      }
+
+      // Event Listeners
+      bpmSlider.addEventListener('input', function (e) {
+        setBpm(Number(e.target.value));
+      });
+
+      document.querySelectorAll('.step-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const delta = Number(btn.getAttribute('data-step'));
+          setBpm(state.bpm + delta);
+        });
+      });
+
+      document.querySelectorAll('.preset-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const bpm = Number(btn.getAttribute('data-bpm'));
+          const name = btn.getAttribute('data-name');
+          setBpm(bpm, name);
+        });
+      });
+
+      tapBtn.addEventListener('click', function () {
+        const now = performance.now();
+        if (tapTimes.length > 0 && now - tapTimes[tapTimes.length - 1] > 1800) {
+          tapTimes = [];
+        }
+        tapTimes.push(now);
+        if (tapTimes.length > 5) tapTimes.shift();
+
+        if (tapTimes.length >= 2) {
+          let sum = 0;
+          for (let i = 1; i < tapTimes.length; i++) {
+            sum += tapTimes[i] - tapTimes[i - 1];
+          }
+          const avgMs = sum / (tapTimes.length - 1);
+          if (avgMs > 0) {
+            const calculatedBpm = Math.round(60000 / avgMs);
+            setBpm(calculatedBpm, 'Tapped');
+          }
+        }
+      });
+
+      vibrateToggle.addEventListener('click', function () {
+        state.vibrateEnabled = !state.vibrateEnabled;
+        if (state.vibrateEnabled && canVibrate) {
+          try { navigator.vibrate(state.vibrateMs); } catch (e) {}
+        }
+        savePrefs();
+        renderUI();
+      });
+
+      document.querySelectorAll('.vib-ms-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.vibrateMs = Number(btn.getAttribute('data-ms'));
+          if (state.vibrateEnabled && canVibrate) {
+            try { navigator.vibrate(state.vibrateMs); } catch (e) {}
+          }
+          savePrefs();
+          renderUI();
+        });
+      });
+
+      audioToggle.addEventListener('click', function () {
+        state.audioEnabled = !state.audioEnabled;
+        if (state.audioEnabled) ensureAudioContext();
+        savePrefs();
+        renderUI();
+      });
+
+      accentCheck.addEventListener('change', function (e) {
+        state.accentEveryTwo = e.target.checked;
+        savePrefs();
+      });
+
+      volumeSlider.addEventListener('input', function (e) {
+        state.volume = Number(e.target.value);
+        volumeLabel.textContent = Math.round(state.volume * 100) + '%';
+        savePrefs();
+      });
+
+      document.querySelectorAll('.tone-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.tone = btn.getAttribute('data-tone');
+          savePrefs();
+          renderUI();
+        });
+      });
+
+      startStopBtn.addEventListener('click', function () {
+        if (state.isRunning) {
+          stopMetronome();
+        } else {
+          startMetronome();
+        }
+      });
+
+      resetStatsBtn.addEventListener('click', function () {
+        state.beatCount = 0;
+        state.elapsedSeconds = 0;
+        elapsedDisplay.textContent = '00:00';
+        stepsDisplay.textContent = '0';
+      });
+
+      wakeLockBtn.addEventListener('click', toggleWakeLock);
+
+      loadPrefs();
+      renderUI();
+    })();
+  </script>
+</body>
+</html>
